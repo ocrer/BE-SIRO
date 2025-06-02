@@ -1,0 +1,133 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Formulación</title>
+    <script src="https://cdn.syncfusion.com/ej2/dist/ej2.min.js"></script>
+    <link href="https://cdn.syncfusion.com/ej2/material.css" rel="stylesheet">  
+
+    <link rel="stylesheet" href="{% static 'bootstrap/css/bootstrap.min.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/sidebar.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/formulacion.css' %}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+    <script src="https://kit.fontawesome.com/b45b9a9559.js" crossorigin="anonymous"></script>
+    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+    <script src="{% static 'bootstrap/js/bootstrap.min.js' %}"></script>
+    <script src="{% static 'js/sidebar.js' %}"></script>
+    <script src="{% static 'js/selectagno.js' %}"></script>
+    
+    <script src="{% static 'js/tablaformulacion.js' %}"></script>
+    <script type="text/javascript">
+        var getDataUrl = "{% url 'get_data' %}";
+    </script>
+
+    
+</head>
+
+<body>
+    
+    
+    <!-- Bootstrap NavBar -->
+    <nav class="navbar navbar-expand-md navbar-dark bg-primary">
+        <button class="navbar-toggler navbar-toggler-right" type="button" data-toggle="collapse" data-target="#navbarNavDropdown" aria-controls="navbarNavDropdown" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <a class="navbar-brand" href="#">
+            <img src="{% static 'img/logo_nuevo.png' %}" width="30" height="30" class="d-inline-block align-top" alt="Logo">
+            <span class="menu-collapsed">Formulación POM/POA, INAP</span>
+        </a>
+        <div class="collapse navbar-collapse" id="navbarNavDropdown">
+            <ul class="navbar-nav ml-auto">
+                <li class="nav-item active">
+                    <a class="nav-link" href="#top">Inicio <span class="sr-only">(current)</span></a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#top">Perfil</a>
+                </li>
+
+                <!-- This menu is hidden in bigger devices with d-sm-none. 
+               The sidebar isn't proper for smaller screens imo, so this dropdown menu can keep all the useful sidebar itens exclusively for smaller screens  
+                <li class="nav-item dropdown d-sm-block d-md-none">
+                    <a class="nav-link dropdown-toggle" href="#" id="smallerscreenmenu" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"> Menu </a>
+                    <div class="dropdown-menu" aria-labelledby="smallerscreenmenu">
+                        <a class="dropdown-item" href="#top">hjsahgjsa</a>
+                        <a class="dropdown-item" href="#top">Profile</a>
+                        <a class="dropdown-item" href="#top">Tasks</a>
+                        <a class="dropdown-item" href="#top">Etc ...</a>
+                    </div>
+                </li> Smaller devices menu END -->
+            </ul>
+        </div>
+    </nav><!-- NavBar END -->
+    {% include 'includes/sidebar.html' %}
+
+<!-- MAIN -->
+        <div class="col p-4">
+            <h1 class="display-4">Formulación plan operativo anual</h1>
+            <div class="card">
+                <h5 class="card-header font-weight-light">Usuario: {{ nombre_usuario }}</h5>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-md-2 form-row">
+                            <label for="periodo">Periodo POM:</label>
+                        </div>
+                        <div class="col-md-10 form-row">
+                            <select id="periodo" name="periodo" class="form-control" >
+                                {% for periodo in periodos %}
+                                    <option value="{{ periodo }}">{{ periodo }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-2 form-row">
+                            <label for="año">Año del ejercicio:</label>
+                        </div>
+                        <div class="col-md-10 form-row" >
+                            <select id="año" name="año" class="form-control">
+                                <!-- Esta sección se llenará dinámicamente con jQuery -->
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row ">
+                        <div class="form-group col-md-2 form-row">
+                            <label for="direccion">Dirección:</label>
+                        </div>
+                        <div class="form-group col-lg-10 form-row">
+                            <select id="direccion" name="direccion" class="form-control select-max-width">
+                                {% for direccion in direcciones %}
+                                    <option value="{{ direccion.spodir_id }}">{{ direccion.spodir_descripcion }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                    </div>
+                    <div class="row ">
+                        <div class="form-group col-md-2 form-row">
+                            <label for="etapa">Etapa de formulación:</label>
+                        </div>
+                        <div class="form-group col-lg-10 form-row">
+                            <select id="etapa" name="etapa" class="form-control">
+                                <option value="0">Formulación</option>
+                                <option value="1">Anteproyecto</option>
+                            </select>
+                        </div>
+                        
+                    </div>
+                </div>
+                
+            </div>
+            <div id="Grid"></div>
+            <script id="template" type="text/x-template">
+                <div id="childGrid"></div>
+            </script>
+            
+        </div><!-- Main Col END -->
+    </div><!-- body-row END -->
+    
+
+
+</body>
+</html>

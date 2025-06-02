@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Lista de Acciones</title>
+</head>
+<body>
+    <h1>Lista de Acciones</h1>
+    <ul>
+        {% for accion in acciones %}
+        <li>{{ accion.spoacn_descripcion }}</li>
+        {% endfor %}
+    </ul>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+</head>
+<body>
+    <div id="login-form">
+        <h2>Login</h2>
+        <form method="post">
+            <!-- La siguiente línea es necesaria para la seguridad de los formularios en Django -->
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Login</button>
+        </form>
+        <!-- Enlace para los usuarios que no tienen cuenta -->
+        {% comment %} <p>No tienes una cuenta? <a href="{% url 'register' %}">Regístrate aquí</a>.</p> {% endcomment %}
+    </div>
+</body>
+</html>

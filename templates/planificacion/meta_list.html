@@ -1,0 +1,27 @@
+<!-- meta_list.html -->
+<table>
+    <thead>
+      <tr>
+        <th>spomta_id</th>
+        <th>spospro_id</th>
+        <th>spoudm_id</th>
+        <!-- Agrega aquí más columnas según las propiedades de Meta -->
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for meta in metas %}
+      <tr>
+        <td>{{ meta.spomta_id }}</td>
+        <td>{{ meta.spospro_id }}</td>
+        <td>{{ meta.spoudm_id }}</td>
+        <!-- Agrega aquí más columnas según las propiedades de Meta -->
+        <td>
+          <a href="{% url 'editar_meta' meta.spomta_id %}">Editar</a>
+          <a href="{% url 'eliminar_meta' meta.spomta_id %}">Eliminar</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  
