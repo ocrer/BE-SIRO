@@ -890,7 +890,10 @@ class GetSolicitudesAsignadasExtended(APIView):
             sql_query += where_clause
             count_query += where_clause
 
-        sql_query += " ORDER BY vfe.id DESC"
+        #sql_query += " ORDER BY vfe.id DESC"
+        #sql_query += " ORDER BY vfe.id, vfe.created_at DESC"
+        sql_query = sql_query.replace("SELECT DISTINCT ON (vfe.id)", "SELECT")
+        sql_query += " ORDER BY vfe.created_at DESC"
 
         # Add pagination to main query
         offset = (page - 1) * page_size
