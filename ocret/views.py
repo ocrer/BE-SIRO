@@ -794,6 +794,7 @@ class GetSolicitudesAsignadasExtended(APIView):
     def get(self, request):
         id_usuario = request.GET.get('u')
         tipo_tramite = request.GET.get('tipo_tramite')
+        status_solicitud = request.GET.get('statusSolicitud')
         search_query = request.GET.get('search_query', '').lower()
         page = int(request.GET.get('page', 1))
         page_size = int(request.GET.get('page_size', 25))  # Tamaño de página por defecto
@@ -858,6 +859,11 @@ class GetSolicitudesAsignadasExtended(APIView):
         if tipo_tramite:
             where_clauses.append("vfe.tipo_tramite = %s")
             query_params.append(tipo_tramite)
+
+        # filtro por status
+        if status_solicitud == '41':
+            where_clauses.append("vfe.status = %s")
+            query_params.append(str(status_solicitud))
 
         # Condiciones de búsqueda
         if search_query:
