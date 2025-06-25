@@ -91,8 +91,8 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        #'NAME': 'sigo',
-        'NAME': 'pruebas-ocret',
+        'NAME': 'sigo',
+        #'NAME': 'pruebas-ocret',
         'USER': 'postgres',
         'PASSWORD': 'z!!6Jb#WA2bC+D3xnV8vMc',
         'HOST': '44.207.28.184',
