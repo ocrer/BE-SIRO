@@ -817,6 +817,7 @@ class GetSolicitudesAsignadasExtended(APIView):
             LEFT JOIN "novo"."solicitant_address" ads ON rs.id = ads.solicitant
             LEFT JOIN "novo"."users_departamentos" d ON rs.department_of_birth_id = d.id
             LEFT JOIN "novo"."vista_user_groups" ug ON vfe.user_id = ug.id
+            LEFT JOIN "novo"."cuentas_bancarias" cb ON cb.id_folio = vfe.id
         """
         
         # Consulta principal con paginación
@@ -832,7 +833,6 @@ class GetSolicitudesAsignadasExtended(APIView):
                 ads.colonia as address_colonia,
                 ads.finca as address_finca,
                 d.departamento_name as departamento_name,
-                ug.email as user_email,
                 CAST(vfe.historial_status AS JSON) as historial_status
             FROM "novo"."vista_folio_extended" vfe
             LEFT JOIN "novo"."tipos_status" ts ON vfe.status = ts.id
@@ -840,6 +840,7 @@ class GetSolicitudesAsignadasExtended(APIView):
             LEFT JOIN "novo"."solicitant_address" ads ON rs.id = ads.solicitant
             LEFT JOIN "novo"."users_departamentos" d ON rs.department_of_birth_id = d.id
             LEFT JOIN "novo"."vista_user_groups" ug ON vfe.user_id = ug.id
+            LEFT JOIN "novo"."cuentas_bancarias" cb ON cb.id_folio = vfe.id
         """
         
         query_params = []
@@ -884,7 +885,9 @@ class GetSolicitudesAsignadasExtended(APIView):
                         "TRANSLATE(LOWER(ads.colonia), 'áéíóúüñ', 'aeioun') ILIKE %s",
                         "TRANSLATE(LOWER(ads.finca), 'áéíóúüñ', 'aeioun') ILIKE %s",
                         "TRANSLATE(LOWER(d.departamento_name), 'áéíóúüñ', 'aeioun') ILIKE %s",
-                        "TRANSLATE(LOWER(ug.email), 'áéíóúüñ', 'aeioun') ILIKE %s"
+                        "TRANSLATE(LOWER(ug.email), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                        "TRANSLATE(LOWER(vfe.id::text), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                        "TRANSLATE(LOWER(cb.correlativo::text), 'áéíóúüñ', 'aeioun') ILIKE %s"
                 # ... (todas las demás condiciones de búsqueda)
             ]
             where_clauses.append(f"({' OR '.join(search_conditions)})")
@@ -898,8 +901,8 @@ class GetSolicitudesAsignadasExtended(APIView):
 
         #sql_query += " ORDER BY vfe.id DESC"
         #sql_query += " ORDER BY vfe.id, vfe.created_at DESC"
-        sql_query = sql_query.replace("SELECT DISTINCT ON (vfe.id)", "SELECT")
-        sql_query += " ORDER BY vfe.created_at DESC"
+        #sql_query = sql_query.replace("SELECT DISTINCT ON (vfe.id)", "SELECT")
+        sql_query += " ORDER BY vfe.id, vfe.created_at DESC"
 
         # Add pagination to main query
         offset = (page - 1) * page_size
@@ -917,8 +920,10 @@ class GetSolicitudesAsignadasExtended(APIView):
             columns = [col[0] for col in cursor.description]
             results = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
+        unique_results = {}
         # Enrich data as before
         for solicitud in results:
+            unique_results[solicitud['id']] = solicitud
             if isinstance(solicitud['historial_status'], str):
                 try:
                     solicitud['historial_status'] = json.loads(solicitud['historial_status'])
@@ -946,6 +951,13 @@ class GetSolicitudesAsignadasExtended(APIView):
                 solicitud['departamento'] = departamento['departamento_name']
                 rate_amount['residencia']['departamento'] = departamento['departamento_name']
 
+        results = list(unique_results.values())
+
+        # Aplica el filtro
+        if status_solicitud != '41':
+            results = [s for s in results if es_editable_backend(s, usuario)]
+
+
         return Response({
             'solicitudes': results,
             'groups': usuario['group_ids'],
@@ -957,3 +969,392 @@ class GetSolicitudesAsignadasExtended(APIView):
                 'total_pages': (total_items + page_size - 1) // page_size
             }
         }, status=status.HTTP_200_OK)
+
+
+def es_editable_backend(solicitud, usuario):
+    status = solicitud.get("status_detalle", {})
+    if not status:
+        return False
+
+    es_abierto = status.get("es_status_abierto", False)
+    visible_rol = status.get("visible_rol")
+    visible_departamento = status.get("visible_departamento")
+
+    if es_abierto:
+        return (
+            visible_rol in usuario['group_ids'] and
+            (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+        )
+    else:
+        return (
+            usuario['id'] in solicitud.get('usuarios_asignados', []) and
+            visible_rol in usuario['group_ids'] and
+            (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+        )
+
+
+class GetSolicitudesAsignadasExtendedProceso(APIView):
+    def get(self, request):
+        id_usuario = request.GET.get('u')
+        tipo_tramite = request.GET.get('tipo_tramite')
+        status_solicitud = request.GET.get('statusSolicitud')
+        search_query = request.GET.get('search_query', '').lower()
+        page = int(request.GET.get('page', 1))
+        page_size = int(request.GET.get('page_size', 25))
+
+        def remove_accents(text):
+            return text.translate(str.maketrans("áéíóúÁÉÍÓÚñÑüÜ", "aeiouAEIOUnNuU"))
+
+        search_query = remove_accents(search_query)
+
+        usuario_query = VistaUserGroups.objects.filter(id=id_usuario).first()
+        usuario = VistaUserGroupsSerializer(usuario_query).data
+
+        # Armamos la query base SIN paginar
+        sql_query = """
+            SELECT DISTINCT ON (vfe.id) vfe.*, 
+                ts.descripcion as status_descripcion,
+                rs.first_name || ' ' || rs.last_name as solicitante_nombre,
+                rs.birth_country as solicitante_birth_country,
+                rs.email as solicitante_email,
+                rs.nit as solicitante_nit,
+                rs.passport as solicitante_passport,
+                ads.avenue as address_avenue,
+                ads.colonia as address_colonia,
+                ads.finca as address_finca,
+                d.departamento_name as departamento_name,
+                ug.email as user_email,
+                CAST(vfe.historial_status AS JSON) as historial_status
+            FROM novo.vista_folio_extended vfe
+            LEFT JOIN novo.tipos_status ts ON vfe.status = ts.id
+            LEFT JOIN novo.solicitantes rs ON vfe.id = rs.folio_id
+            LEFT JOIN novo.solicitant_address ads ON rs.id = ads.solicitant
+            LEFT JOIN novo.users_departamentos d ON rs.department_of_birth_id = d.id
+            LEFT JOIN novo.vista_user_groups ug ON vfe.user_id = ug.id
+            LEFT JOIN novo.cuentas_bancarias cb ON cb.id_folio = vfe.id
+        """
+
+        query_params = []
+        where_clauses = []
+
+        if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:
+            where_clauses.append("vfe.user_id = %s")
+            query_params.append(usuario['id'])
+        elif not (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) and \
+                not (1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario['direccion_id'] == 5):
+            where_clauses.append("vfe.usuarios_asignados @> ARRAY[%s]::bigint[]")
+            query_params.append(usuario['id'])
+
+        if tipo_tramite:
+            where_clauses.append("vfe.tipo_tramite = %s")
+            query_params.append(tipo_tramite)
+
+        if status_solicitud == '41':
+            where_clauses.append("vfe.status = %s")
+            query_params.append(str(status_solicitud))
+
+        if search_query:
+            like_pattern = f"%{search_query}%"
+            search_conditions = [
+                "TRANSLATE(LOWER(vfe.correlative), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.first_name), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.last_name), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.email), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(vfe.id::text), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(cb.correlativo), 'áéíóúüñ', 'aeioun') ILIKE %s"
+                # ... puedes agregar más campos si lo deseas
+            ]
+            where_clauses.append(f"({' OR '.join(search_conditions)})")
+            query_params.extend([like_pattern] * len(search_conditions))
+
+        if where_clauses:
+            sql_query += " WHERE " + " AND ".join(where_clauses)
+
+        # sql_query += " ORDER BY vfe.id DESC"
+        # sql_query += " ORDER BY vfe.id, vfe.created_at DESC"
+        # sql_query = sql_query.replace("SELECT DISTINCT ON (vfe.id)", "SELECT")
+        sql_query += " ORDER BY vfe.id, vfe.created_at DESC"
+
+        with connection.cursor() as cursor:
+            cursor.execute(sql_query, query_params)
+            columns = [col[0] for col in cursor.description]
+            all_results = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+        unique_results = {}
+        for solicitud in all_results:
+            unique_results[solicitud['id']] = solicitud
+            if isinstance(solicitud['historial_status'], str):
+                try:
+                    solicitud['historial_status'] = json.loads(solicitud['historial_status'])
+                except json.JSONDecodeError:
+                    solicitud['historial_status'] = []
+
+            status_query = TiposStatus.objects.filter(pk=solicitud['status']).first()
+            solicitud['status_detalle'] = TiposStatusSerializer(status_query).data
+
+            solicitante_query = RefactoredSolicitant.objects.filter(folio_id=solicitud['id']).first()
+            solicitud['solicitante'] = RefactoredSolicitantSerializer(solicitante_query).data
+
+            rate_amounts_query = RateAmount.objects.filter(folio_id=solicitud['id'])
+            solicitud['rates'] = RateAmountSerializer(rate_amounts_query, many=True).data
+
+            if solicitud['rates']:
+                rate_amount = solicitud['rates'][0]
+                residencia_query = AddressSolicitant.objects.filter(id=rate_amount['address']).first()
+                residencia = AddressSolicitantSerializer(residencia_query).data
+                solicitud['residencia'] = residencia
+                rate_amount['residencia'] = residencia
+
+                departamento_query = Departamentos.objects.filter(id=residencia['department_residence']).first()
+                departamento = DepartamentosSerializer(departamento_query).data
+                solicitud['departamento'] = departamento['departamento_name']
+                rate_amount['residencia']['departamento'] = departamento['departamento_name']
+
+        all_results = list(unique_results.values())
+
+        # FILTRO: SOLO NO EDITABLES
+        def es_editable_backend(solicitud, usuario):
+            status = solicitud.get("status_detalle", {})
+            if not status:
+                return False
+
+            es_abierto = status.get("es_status_abierto", False)
+            visible_rol = status.get("visible_rol")
+            visible_departamento = status.get("visible_departamento")
+
+            if es_abierto:
+                return (
+                    visible_rol in usuario['group_ids'] and
+                    (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+                )
+            else:
+                return (
+                    usuario['id'] in solicitud.get('usuarios_asignados', []) and
+                    visible_rol in usuario['group_ids'] and
+                    (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+                )
+
+        no_editables = [s for s in all_results if not es_editable_backend(s, usuario)]
+
+        # 🔄 PAGINACIÓN MANUAL
+        total_items = len(no_editables)
+        start = (page - 1) * page_size
+        end = start + page_size
+        paginated_results = no_editables[start:end]
+
+        return Response({
+            'solicitudes': paginated_results,
+            'groups': usuario['group_ids'],
+            'direccion_id': usuario['direccion_id'],
+            'pagination': {
+                'total_items': total_items,
+                'page': page,
+                'page_size': page_size,
+                'total_pages': (total_items + page_size - 1) // page_size
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class GetSolicitudesReporteria(APIView):
+    def get(self, request):
+        #id_usuario = request.GET.get('u')
+        tipo_tramite = request.GET.get('tipo_tramite')
+        fecha_inicio_str = request.GET.get('fecha_inicio')
+        fecha_fin_str = request.GET.get('fecha_fin')
+        fecha_inicio = convertir_fecha(fecha_inicio_str)
+        fecha_fin = convertir_fecha(fecha_fin_str)
+
+        # Validaciones de formato y lógica de fechas
+        if (fecha_inicio_str and not fecha_inicio) or (fecha_fin_str and not fecha_fin):
+            return Response({"error": "Formato de fecha inválido. Usa dd/mm/yyyy."}, status=400)
+
+        if fecha_inicio and fecha_fin and fecha_inicio > fecha_fin:
+            return Response({"error": "La fecha de inicio no puede ser mayor que la fecha de fin."}, status=400)
+
+        status_solicitud = request.GET.get('statusSolicitud')
+        search_query = request.GET.get('search_query', '').lower()
+        page = int(request.GET.get('page', 1))
+        page_size = int(request.GET.get('page_size', 25))  # Tamaño de página por defecto
+
+        def remove_accents(text):
+            return text.translate(str.maketrans("áéíóúÁÉÍÓÚñÑüÜ", "aeiouAEIOUnNuU"))
+
+        search_query = remove_accents(search_query)
+
+        # Obtener información del usuario
+        # VistaUserGroups.objects.filter(id=id_usuario).first()
+        #usuario = VistaUserGroupsSerializer(usuario_query).data
+
+        # Consulta para contar el total (sin paginación)
+        count_query = """
+            SELECT COUNT(DISTINCT vfe.id)
+            FROM "novo"."vista_folio_extended" vfe
+            LEFT JOIN "novo"."tipos_status" ts ON vfe.status = ts.id
+            LEFT JOIN "novo"."solicitantes" rs ON vfe.id = rs.folio_id
+            LEFT JOIN "novo"."solicitant_address" ads ON rs.id = ads.solicitant
+            LEFT JOIN "novo"."users_departamentos" d ON rs.department_of_birth_id = d.id
+            LEFT JOIN "novo"."vista_user_groups" ug ON vfe.user_id = ug.id
+        """
+
+        # Consulta principal con paginación
+        sql_query = """
+            SELECT DISTINCT ON (vfe.id) vfe.*, 
+                ts.descripcion as status_descripcion,
+                rs.first_name || ' ' || rs.last_name as solicitante_nombre,
+                rs.birth_country as solicitante_birth_country,
+                rs.email as solicitante_email,
+                rs.nit as solicitante_nit,
+                rs.passport as solicitante_passport,
+                ads.avenue as address_avenue,
+                ads.colonia as address_colonia,
+                ads.finca as address_finca,
+                d.departamento_name as departamento_name,
+                ug.email as user_email, up.primer_nombre as user_first_name,
+                up.primer_apellido as user_last_name,
+                CAST(vfe.historial_status AS JSON) as historial_status
+            FROM "novo"."vista_folio_extended" vfe
+            LEFT JOIN "novo"."tipos_status" ts ON vfe.status = ts.id
+            LEFT JOIN "novo"."solicitantes" rs ON vfe.id = rs.folio_id
+            LEFT JOIN "novo"."solicitant_address" ads ON rs.id = ads.solicitant
+            LEFT JOIN "novo"."users_departamentos" d ON rs.department_of_birth_id = d.id
+            LEFT JOIN "novo"."vista_user_groups" ug ON vfe.user_id = ug.id
+            LEFT JOIN novo.users_userprofile up ON vfe.user_id = up.user_id
+        """
+
+        query_params = []
+        where_clauses = []
+
+        # Condiciones de usuario
+        # if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:
+        #     where_clauses.append("vfe.user_id = %s")
+        #     query_params.append(usuario['id'])
+        # elif not (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) and \
+        #         not (1 in usuario['group_ids'] or 2 in usuario['group_ids'] or \
+        #              3 in usuario['group_ids'] or usuario['direccion_id'] == 5):
+        #     where_clauses.append("vfe.usuarios_asignados @> ARRAY[%s]::bigint[]")
+        #     query_params.append(usuario['id'])
+
+        # Filtro por tipo de trámite
+        if tipo_tramite:
+            if tipo_tramite != 'todos':
+                where_clauses.append("vfe.tipo_tramite = %s")
+                query_params.append(tipo_tramite)
+
+        if fecha_inicio and fecha_fin:
+            where_clauses.append("vfe.created_at::date BETWEEN %s AND %s")
+            query_params.append(fecha_inicio)
+            query_params.append(fecha_fin)
+        elif fecha_inicio:
+            where_clauses.append("vfe.created_at::date >= %s")
+            query_params.append(fecha_inicio)
+        elif fecha_fin:
+            where_clauses.append("vfe.created_at::date <= %s")
+            query_params.append(fecha_fin)
+
+        # Condiciones de búsqueda
+        if search_query:
+            like_pattern = f"%{search_query}%"
+            search_conditions = [
+                "TRANSLATE(LOWER(vfe.correlative), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(vfe.status), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(vfe.status_anterior), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(vfe.tipo_tramite), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(ts.descripcion), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.first_name), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.last_name), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.birth_country), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.email), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.nit), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(rs.passport), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(ads.avenue), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(ads.colonia), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(ads.finca), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(d.departamento_name), 'áéíóúüñ', 'aeioun') ILIKE %s",
+                "TRANSLATE(LOWER(ug.email), 'áéíóúüñ', 'aeioun') ILIKE %s"
+                # ... (todas las demás condiciones de búsqueda)
+            ]
+            where_clauses.append(f"({' OR '.join(search_conditions)})")
+            query_params.extend([like_pattern] * len(search_conditions))
+
+        # Add WHERE clause if needed
+        if where_clauses:
+            where_clause = " WHERE " + " AND ".join(where_clauses)
+            sql_query += where_clause
+            count_query += where_clause
+
+        # sql_query += " ORDER BY vfe.id DESC"
+        # sql_query += " ORDER BY vfe.id, vfe.created_at DESC"
+        sql_query = sql_query.replace("SELECT DISTINCT ON (vfe.id)", "SELECT")
+        sql_query += " ORDER BY vfe.created_at DESC"
+
+        # Add pagination to main query
+        offset = (page - 1) * page_size
+        sql_query += f" LIMIT %s OFFSET %s"
+        query_params.extend([page_size, offset])
+
+        # Execute count query
+        with connection.cursor() as cursor:
+            cursor.execute(count_query, query_params[:-2])  # Exclude LIMIT and OFFSET params
+            total_items = cursor.fetchone()[0]
+
+        # Execute main query
+        with connection.cursor() as cursor:
+            cursor.execute(sql_query, query_params)
+            columns = [col[0] for col in cursor.description]
+            results = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+        # Enrich data as before
+        for solicitud in results:
+            if isinstance(solicitud['historial_status'], str):
+                try:
+                    solicitud['historial_status'] = json.loads(solicitud['historial_status'])
+                except json.JSONDecodeError:
+                    solicitud['historial_status'] = []
+
+            solicitud['usuario_asignado'] = {
+                 'id': solicitud['user_id'],
+                'email': solicitud.get('user_email'),
+                'first_name': solicitud.get('user_first_name', ''),
+                'last_name': solicitud.get('user_last_name', '')
+            }
+
+            solicitud.pop('user_email', None)
+            solicitud.pop('user_first_name', None)
+            solicitud.pop('user_last_name', None)
+
+            status_query = TiposStatus.objects.filter(pk=solicitud['status']).first()
+            solicitud['status_detalle'] = TiposStatusSerializer(status_query).data
+
+            solicitante_query = RefactoredSolicitant.objects.filter(folio_id=solicitud['id']).first()
+            solicitud['solicitante'] = RefactoredSolicitantSerializer(solicitante_query).data
+
+            rate_amounts_query = RateAmount.objects.filter(folio_id=solicitud['id'])
+            solicitud['rates'] = RateAmountSerializer(rate_amounts_query, many=True).data
+
+            if solicitud['rates']:
+                rate_amount = solicitud['rates'][0]
+                residencia_query = AddressSolicitant.objects.filter(id=rate_amount['address']).first()
+                residencia = AddressSolicitantSerializer(residencia_query).data
+                solicitud['residencia'] = residencia
+                rate_amount['residencia'] = residencia
+
+                departamento_query = Departamentos.objects.filter(id=residencia['department_residence']).first()
+                departamento = DepartamentosSerializer(departamento_query).data
+                solicitud['departamento'] = departamento['departamento_name']
+                rate_amount['residencia']['departamento'] = departamento['departamento_name']
+
+        return Response({
+            'solicitudes': results,
+            'pagination': {
+                'total_items': total_items,
+                'page': page,
+                'page_size': page_size,
+                'total_pages': (total_items + page_size - 1) // page_size
+            }
+        }, status=status.HTTP_200_OK)
+
+def convertir_fecha(fecha_str):
+    try:
+        return datetime.strptime(fecha_str, '%d/%m/%Y').date()
+    except (ValueError, TypeError):
+        return None

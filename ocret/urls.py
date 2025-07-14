@@ -76,6 +76,8 @@ urlpatterns = [
     path('folio-detalle/', FolioDetalle.as_view(), name='folio-detalle'),
     path('solicitudes-asignadas/', GetSolicitudesAsignadas.as_view(), name='solicitudes-asignadas'),
     path('solicitudes-asignadas-extendido/', GetSolicitudesAsignadasExtended.as_view(), name='solicitudes-asignadas-extendido'), 
+    path('solicitudes-asignadas-extendido-proceso/', GetSolicitudesAsignadasExtendedProceso.as_view(), name='solicitudes-asignadas-extendido-proceso'),
+    path('solicitudes-asignadas-reporteria/', GetSolicitudesReporteria.as_view(), name='solicitudes-reporteria'),
     path('eliminar-documento/<int:pk>/', EliminarDocumentoView.as_view(), name='eliminar-documento'),
 
     # path('next_id_convenio/', get_next_id_convenio, name='next_id_convenio'),

@@ -921,7 +921,8 @@ class InternalUsersActiveAndPendingViewSet(viewsets.ReadOnlyModelViewSet):
                 Q(primer_apellido__icontains=search_text) |
                 Q(segundo_apellido__icontains=search_text) |
                 Q(apellido_casada__icontains=search_text) |
-                Q(nit__icontains=search_text)
+                Q(nit__icontains=search_text) |
+                Q(dpi__icontains=search_text)
             )
         else:
             queryset = self.queryset.all()
@@ -1040,7 +1041,9 @@ class ExternalUsersViewSet(viewsets.ReadOnlyModelViewSet):
                 Q(segundo_apellido__icontains=search_text) |
                 Q(apellido_casada__icontains=search_text) |
                 Q(user_nit__icontains=search_text) |
-                Q(tipo_cuenta__icontains=search_text)
+                Q(tipo_cuenta__icontains=search_text) |
+                Q(dpi__icontains=search_text) |
+                Q(user_nit__icontains=search_text)
             )
         else:
             queryset = self.queryset.all()
@@ -1120,7 +1123,9 @@ class ExternalUsersType2ViewSet(viewsets.ReadOnlyModelViewSet):
                 Q(nombre_sociedad__icontains=search_text) |
                 Q(nombre_comercial__icontains=search_text) |
                 Q(nit_sociedad__icontains=search_text) |
-                Q(tipo_cuenta__icontains=search_text)
+                Q(tipo_cuenta__icontains=search_text) |
+                Q(nit_representante__icontains=search_text) |
+                Q(dpi__icontains=search_text)
             )
         else:
             queryset = self.queryset.all()
