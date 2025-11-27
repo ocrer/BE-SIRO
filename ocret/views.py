@@ -331,11 +331,11 @@ class FiltroFolio(APIView):
 #         usuario_query = VistaUserGroups.objects.filter(id=id_usuario).first()
 #         usuario = VistaUserGroupsSerializer(usuario_query).data
 
-#         if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:#si es externo
+#         if 10 in usuario['group_ids'] or usuario.get('direccion_id') is None:#si es externo
 #             #obtener las solicitudes creadas por usuario
 #             solicitudes_query = VistaFolioTipoStatus.objects.filter(user_id=usuario['id']).order_by('-created_at')
             
-#         elif (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) or 1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario['direccion_id'] == 5:#si puede ver todo (padre, director, admin, tecnico secre general)
+#         elif (6 in usuario['group_ids'] and usuario.get('direccion_id') == 2) or 1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario.get('direccion_id') == 5:#si puede ver todo (padre, director, admin, tecnico secre general)
 #             #obtener todas las solicitudes
 #             solicitudes_query = VistaFolioTipoStatus.objects.all().order_by('-created_at')
             
@@ -372,7 +372,7 @@ class FiltroFolio(APIView):
             
             
 
-#         return Response({'solicitudes':solicitudes, 'groups': usuario['group_ids'], 'direccion_id': usuario['direccion_id']})
+#         return Response({'solicitudes':solicitudes, 'groups': usuario['group_ids'], 'direccion_id': usuario.get('direccion_id')})
 
 class GetSolicitudesAsignadas(APIView):
     def get(self, request):
@@ -380,9 +380,9 @@ class GetSolicitudesAsignadas(APIView):
         usuario_query = VistaUserGroups.objects.filter(id=id_usuario).first()
         usuario = VistaUserGroupsSerializer(usuario_query).data
 
-        if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:
+        if 10 in usuario['group_ids'] or usuario.get('direccion_id') is None:
             solicitudes_query = VistaFolioTipoStatus.objects.filter(user_id=usuario['id']).order_by('-created_at')
-        elif (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) or 1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario['direccion_id'] == 5:
+        elif (6 in usuario['group_ids'] and usuario.get('direccion_id') == 2) or 1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario.get('direccion_id') == 5:
             solicitudes_query = VistaFolioTipoStatus.objects.all().order_by('-created_at')
         else:
             solicitudes_query = VistaFolioTipoStatus.objects.filter(usuarios_asignados__contains=[usuario['id']])
@@ -421,7 +421,7 @@ class GetSolicitudesAsignadas(APIView):
         return Response({
             'solicitudes': solicitudes,
             'groups': usuario['group_ids'],
-            'direccion_id': usuario['direccion_id']
+            'direccion_id': usuario.get('direccion_id')
         })
 
 
@@ -847,12 +847,12 @@ class GetSolicitudesAsignadasExtended(APIView):
         where_clauses = []
 
         # Condiciones de usuario
-        if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:
+        if 10 in usuario['group_ids'] or usuario.get('direccion_id') is None:
             where_clauses.append("vfe.user_id = %s")
             query_params.append(usuario['id'])
-        elif not (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) and \
+        elif not (6 in usuario['group_ids'] and usuario.get('direccion_id') == 2) and \
              not (1 in usuario['group_ids'] or 2 in usuario['group_ids'] or \
-             3 in usuario['group_ids'] or usuario['direccion_id'] == 5):
+             3 in usuario['group_ids'] or usuario.get('direccion_id') == 5):
             where_clauses.append("vfe.usuarios_asignados @> ARRAY[%s]::bigint[]")
             query_params.append(usuario['id'])
 
@@ -961,7 +961,7 @@ class GetSolicitudesAsignadasExtended(APIView):
         return Response({
             'solicitudes': results,
             'groups': usuario['group_ids'],
-            'direccion_id': usuario['direccion_id'],
+            'direccion_id': usuario.get('direccion_id'),
             'pagination': {
                 'total_items': total_items,
                 'page': page,
@@ -978,18 +978,22 @@ def es_editable_backend(solicitud, usuario):
 
     es_abierto = status.get("es_status_abierto", False)
     visible_rol = status.get("visible_rol")
+
     visible_departamento = status.get("visible_departamento")
+    # OBTENER usuarios_asignados con valor por defecto
+    # usuarios_asignados = solicitud.get('usuarios_asignados', []) or []  # ← CORRECCIÓN
+
 
     if es_abierto:
         return (
-            visible_rol in usuario['group_ids'] and
-            (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+            visible_rol in (usuario.get('group_ids', []) or []) and
+            (visible_departamento == usuario.get('direccion_id') or visible_rol == 10)
         )
     else:
         return (
-            usuario['id'] in solicitud.get('usuarios_asignados', []) and
-            visible_rol in usuario['group_ids'] and
-            (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+            usuario.get('id') in (solicitud.get('usuarios_asignados', []) or []) and
+            visible_rol in (usuario.get('group_ids', []) or []) and
+            (visible_departamento == usuario.get('direccion_id') or visible_rol == 10)
         )
 
 
@@ -1037,11 +1041,11 @@ class GetSolicitudesAsignadasExtendedProceso(APIView):
         query_params = []
         where_clauses = []
 
-        if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:
+        if 10 in usuario['group_ids'] or usuario.get('direccion_id') is None:
             where_clauses.append("vfe.user_id = %s")
             query_params.append(usuario['id'])
-        elif not (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) and \
-                not (1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario['direccion_id'] == 5):
+        elif not (6 in usuario['group_ids'] and usuario.get('direccion_id') == 2) and \
+                not (1 in usuario['group_ids'] or 2 in usuario['group_ids'] or 3 in usuario['group_ids'] or usuario.get('direccion_id') == 5):
             where_clauses.append("vfe.usuarios_asignados @> ARRAY[%s]::bigint[]")
             query_params.append(usuario['id'])
 
@@ -1117,21 +1121,27 @@ class GetSolicitudesAsignadasExtendedProceso(APIView):
             status = solicitud.get("status_detalle", {})
             if not status:
                 return False
-
+	    
             es_abierto = status.get("es_status_abierto", False)
             visible_rol = status.get("visible_rol")
             visible_departamento = status.get("visible_departamento")
 
+            # CORRECCIÓN COMPLETA
+            # usuarios_asignados = solicitud.get('usuarios_asignados', []) or []
+            # group_ids = usuario.get('group_ids', []) or []
+            # direccion_id = usuario.get('direccion_id')
+            # user_id = usuario.get('id')
+
             if es_abierto:
                 return (
-                    visible_rol in usuario['group_ids'] and
-                    (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+                    visible_rol in (usuario.get('group_ids', []) or []) and
+                    (visible_departamento == usuario.get('direccion_id') or visible_rol == 10)
                 )
             else:
                 return (
-                    usuario['id'] in solicitud.get('usuarios_asignados', []) and
-                    visible_rol in usuario['group_ids'] and
-                    (visible_departamento == usuario['direccion_id'] or visible_rol == 10)
+                    usuario.get('id') in (solicitud.get('usuarios_asignados', []) or []) and
+                    visible_rol in (usuario.get('group_ids', []) or []) and
+                    (visible_departamento == usuario.get('direccion_id') or visible_rol == 10)
                 )
 
         no_editables = [s for s in all_results if not es_editable_backend(s, usuario)]
@@ -1145,7 +1155,7 @@ class GetSolicitudesAsignadasExtendedProceso(APIView):
         return Response({
             'solicitudes': paginated_results,
             'groups': usuario['group_ids'],
-            'direccion_id': usuario['direccion_id'],
+            'direccion_id': usuario.get('direccion_id'),
             'pagination': {
                 'total_items': total_items,
                 'page': page,
@@ -1225,12 +1235,12 @@ class GetSolicitudesReporteria(APIView):
         where_clauses = []
 
         # Condiciones de usuario
-        # if 10 in usuario['group_ids'] or usuario['direccion_id'] is None:
+        # if 10 in usuario['group_ids'] or usuario.get('direccion_id') is None:
         #     where_clauses.append("vfe.user_id = %s")
         #     query_params.append(usuario['id'])
-        # elif not (6 in usuario['group_ids'] and usuario['direccion_id'] == 2) and \
+        # elif not (6 in usuario['group_ids'] and usuario.get('direccion_id') == 2) and \
         #         not (1 in usuario['group_ids'] or 2 in usuario['group_ids'] or \
-        #              3 in usuario['group_ids'] or usuario['direccion_id'] == 5):
+        #              3 in usuario['group_ids'] or usuario.get('direccion_id') == 5):
         #     where_clauses.append("vfe.usuarios_asignados @> ARRAY[%s]::bigint[]")
         #     query_params.append(usuario['id'])
 

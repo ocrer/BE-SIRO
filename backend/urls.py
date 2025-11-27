@@ -46,18 +46,15 @@ schema_view = get_schema_view(
 )
 
 urlpatterns = [
-    path('api/user/', include('users.urls')), 
+    path('admin/', admin.site.urls),
+    path('api/user/', include('users.urls')),
     path('ocret/', include('ocret.urls')),
-    
     path('api/token/', csrf_exempt(CustomTokenObtainPairView.as_view()), name='token_obtain_pair'),
     #path('api/token/', csrf_exempt(TokenObtainPairView.as_view()), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/token/verify/', TokenVerifyView.as_view(), name='token_verify'),   
-    
-    path('admin/', admin.site.urls),
     #path('', include('planificacion.urls')),
     path('login/', auth_views.LoginView.as_view(template_name='login.html'), name='login'),
-
     # Swagger / Redoc
     path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
     path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
@@ -68,15 +65,20 @@ urlpatterns = [
     path('email_to_group_and_direccion/', email_view.email_to_group_and_direccion, name='email_to_group_and_direccion'),
     path('get-emails/', email_view.get_emails_view, name='get-emails'),
     path('send_custom_email/', email_view.send_custom_email, name='send_custom_email'),
-    
     path('sit/', include('sit.urls')),
     path('departments/', get_all_departments, name='departments'),
     path('municipalities/', get_all_municipalities, name='municipalities'),
-    
-    
+
     #path('', TemplateView.as_view(template_name='index.html')),
+    #re_path(r'^(?!admin/).*$', ensure_csrf_cookie(TemplateView.as_view(template_name="index.html"))),
+
+    #re_path(r'^.*$', ensure_csrf_cookie(TemplateView.as_view(template_name="index.html"))),
+
+]
+urlpatterns += [
     re_path(r'^.*$', ensure_csrf_cookie(TemplateView.as_view(template_name="index.html"))),
-    
-]+ static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+]
+
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 
